@@ -1,0 +1,25 @@
+# Metadados do plugin lidos pelo Gerenciador de Complementos do QGIS
+# Seção obrigatória que agrupa todos os campos gerais
+[general]
+# Nome de exibição do plugin
+name=Dados CNEFE
+# Versão mínima do QGIS suportada (Qt5)
+qgisMinimumVersion=3.28
+# Versão máxima do QGIS suportada (inclui a série 4.x com Qt6)
+qgisMaximumVersion=4.99
+# Descrição curta exibida na lista de complementos
+description=Baixa endereços do CNEFE 2022 (IBGE) direto no QGIS
+# Texto descritivo mais longo exibido nos detalhes do plugin
+about=Plugin não oficial. Baixa os microdados de endereços do Cadastro Nacional de Endereços para Fins Estatísticos (CNEFE) do Censo 2022, publicados pelo IBGE, por UF ou município.
+# Versão atual do plugin
+version=0.1.0
+# Nome do autor
+author=Ayronn Medina
+# E-mail de contato do autor
+email=ayronnmedina@gmail.com
+# Endereço do repositório do código-fonte
+repository=https://github.com/ayronnzago/DADOS_CNEFE
+# Endereço para relatar problemas
+tracker=https://github.com/ayronnzago/DADOS_CNEFE/issues
+# Marca o plugin como experimental
+experimental=True
