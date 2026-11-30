@@ -8,10 +8,9 @@ qgisMinimumVersion=3.34
 # Versão máxima do QGIS suportada (somente QGIS 3)
 qgisMaximumVersion=3.99
 # Descrição curta exibida na lista de complementos
-description=Baixa endereços do CNEFE 2022 (IBGE) direto no QGIS
+description=Downloads address data from Brazil's CNEFE 2022 (IBGE) directly into QGIS
 # Texto descritivo mais longo exibido nos detalhes do plugin
-about=Plugin não oficial. Baixa os microdados de endereços do Cadastro Nacional de Endereços para Fins Estatísticos (CNEFE) do Censo 2022, dados públicos publicados pelo IBGE, e gera uma camada de pontos em GeoPackage (SIRGAS 2000, EPSG:4674). Permite baixar a UF inteira ou escolher um ou vários municípios da mesma UF pelo nome, reunidos numa única camada, com filtros por espécie de endereço e por nível de geocodificação. Os arquivos baixados ficam em cache para não serem baixados de novo. Também disponível como algoritmo de Processing, para uso no Modelador, em lote e em scripts. Diferente de plugins de download geral do IBGE, é dedicado ao CNEFE: lista os municípios por nome, junta vários municípios numa camada e aplica os filtros durante a conversão.
-# Versão atual do plugin
+about=Unofficial plugin. Downloads the address microdata of the National Address Register for Statistical Purposes (CNEFE) from Brazil's 2022 Census, public data published by IBGE, and creates a point layer in GeoPackage (SIRGAS 2000, EPSG:4674). You can download a whole state (UF) or pick one or more municipalities of the same state by name, merged into a single layer, with filters by address type and geocoding level. Downloaded files are cached. Also available as a Processing algorithm (Model Designer, batch and scripts). The user interface is in Portuguese. | PT: Plugin não oficial. Baixa os endereços do CNEFE do Censo 2022 (IBGE) por UF ou por municípios escolhidos pelo nome, com filtros por espécie de endereço e nível de geocodificação, gerando uma camada de pontos em GeoPackage (SIRGAS 2000). Também disponível como algoritmo de Processing.# Versão atual do plugin
 version=0.1.0
 # Nome do autor
 author=Ayronn Medina
@@ -24,8 +23,7 @@ tracker=https://github.com/ayronnzago/DADOS_CNEFE/issues
 # Página inicial do plugin
 homepage=https://github.com/ayronnzago/DADOS_CNEFE
 # Palavras-chave para a busca no repositório de plugins
-tags=cnefe,ibge,censo,endereços,brasil,geocodificação
-# Indica que o plugin registra um provedor de Processing
+tags=cnefe,ibge,census,address,brazil,geocoding,censo,endereços,brasil# Indica que o plugin registra um provedor de Processing
 hasProcessingProvider=yes
 # Histórico de mudanças por versão
 changelog=0.1.0 - Primeira versão: download por UF ou município(s), filtros de espécie e nível de geocodificação, saída GeoPackage, algoritmo de Processing.
