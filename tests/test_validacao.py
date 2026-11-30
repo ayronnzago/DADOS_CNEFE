@@ -10,6 +10,8 @@ from dados_cnefe.core.validacao import (
     validar_municipio, ler_municipios,
     # Filtros, estimativa e formatação do tempo
     codigos_filtro, estimar_segundos, formatar_duracao,
+    # Camadas de um GeoPackage que seriam apagadas
+    camadas_a_apagar,
 )
 # Dicionários reais dos filtros
 from dados_cnefe.core.constantes import ESPECIES, NIVEIS_GEOCODIFICACAO
@@ -171,3 +173,21 @@ def test_estimativa_um_gb():
 def test_formatar_duracao(segundos, texto):
     # Compara o texto formatado
     assert formatar_duracao(segundos) == texto
+
+
+# Só as camadas que não são do CNEFE (prefixo "cnefe_" exato) são listadas, na ordem recebida
+@pytest.mark.parametrize("nomes, esperado", [
+    # GeoPackage sem camadas
+    ([], []),
+    # Só camada gerada pelo plugin
+    (["cnefe_5300108"], []),
+    # Mistura: lista só as de fora, na ordem
+    (["cnefe_GO_3mun", "rios", "lotes"], ["rios", "lotes"]),
+    # Maiúsculas não contam como prefixo do plugin
+    (["CNEFE_x"], ["CNEFE_x"]),
+    # Sem o "_" também não conta
+    (["cnefe"], ["cnefe"]),
+])
+def test_camadas_a_apagar(nomes, esperado):
+    # Compara a lista devolvida
+    assert camadas_a_apagar(nomes) == esperado

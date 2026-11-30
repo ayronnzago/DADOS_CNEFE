@@ -57,6 +57,16 @@ def _decimal(numero):
     return f"{numero:.1f}".replace(".", ",")
 
 
+# Passa para a etapa indicada e zera o progresso PRÓPRIO do feedback de etapas.
+# Sem zerar, ele guarda o 100 da etapa anterior e o QgsFeedback ignora o próximo setProgress(100)
+# (só emite quando o valor muda), deixando a barra parada no início da última etapa.
+def _iniciar_etapa(multi, etapa):
+    # Etapa atual da barra única
+    multi.setCurrentStep(etapa)
+    # Zera o progresso interno da etapa (o geral fica no início da etapa)
+    multi.setProgress(0)
+
+
 # Formata um inteiro com ponto como separador de milhar (ex.: 12.570)
 def _inteiro(numero):
     # Formata com vírgula de milhar e troca por ponto
@@ -300,7 +310,7 @@ class AlgoritmoBaixarEnderecos(QgsProcessingAlgorithm):
                     # Sai do laço
                     break
                 # Etapa de download deste arquivo
-                multi.setCurrentStep(2 * i)
+                _iniciar_etapa(multi, 2 * i)
                 # Baixa o zip (ou usa o cache)
                 caminho_zip = baixar_zip(url, multi)
                 # Cancelado entre o download e a conversão
@@ -308,7 +318,7 @@ class AlgoritmoBaixarEnderecos(QgsProcessingAlgorithm):
                     # Sai do laço
                     break
                 # Etapa de conversão deste arquivo
-                multi.setCurrentStep(2 * i + 1)
+                _iniciar_etapa(multi, 2 * i + 1)
                 # A partir daqui a saída é desta execução
                 criou_saida = True
                 # O 1º cria a camada; os seguintes acrescentam

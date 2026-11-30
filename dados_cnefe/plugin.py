@@ -10,11 +10,13 @@ except ImportError:
     # No Qt6 o QAction foi movido para QtGui
     from qgis.PyQt.QtGui import QAction
 
-# Importa a classe de enums do QGIS e a aplicação (para ícones do tema)
-from qgis.core import Qgis, QgsApplication
+# Importa a aplicação do QGIS (ícones do tema e registro do Processing)
+from qgis.core import QgsApplication
 
 # Provedor de Processing do plugin
 from .processamento.provedor import ProvedorCnefe
+# Janela própria do plugin
+from .janela.janela_cnefe import JanelaCnefe
 
 
 # Classe que o QGIS instancia através do classFactory
@@ -27,6 +29,8 @@ class DadosCnefePlugin:
         self.acao = None
         # Referência ao provedor de Processing; só é criado no initGui
         self.provedor = None
+        # Referência à janela; só é criada no primeiro clique do botão
+        self.janela = None
         # Nome do submenu dentro do menu Complementos
         self.nome_menu = "&Dados CNEFE"
 
@@ -46,9 +50,30 @@ class DadosCnefePlugin:
         self.iface.addToolBarIcon(self.acao)
         # Adiciona a ação no menu Complementos, dentro do submenu do plugin
         self.iface.addPluginToMenu(self.nome_menu, self.acao)
+        # Ao fechar o QGIS, encerra a janela (cancela listagem e execução)
+        QgsApplication.instance().aboutToQuit.connect(self._encerrar_janela)
+
+    # Cancela o que estiver em andamento e destrói a janela, se existir
+    def _encerrar_janela(self):
+        # Só se a janela foi criada
+        if self.janela is not None:
+            # Cancela tarefas e fecha a janela
+            self.janela.encerrar()
+            # Apaga a referência
+            self.janela = None
 
     # Chamado pelo QGIS ao desativar o plugin: desfaz o que o initGui fez
     def unload(self):
+        # Desliga a ligação com a saída do QGIS
+        try:
+            # Remove a conexão feita no initGui
+            QgsApplication.instance().aboutToQuit.disconnect(self._encerrar_janela)
+        # Já desligada
+        except (TypeError, RuntimeError):
+            # Ignora
+            pass
+        # Encerra a janela antes de remover o resto (cancela listagem e execução)
+        self._encerrar_janela()
         # Só remove o provedor se ele foi registrado
         if self.provedor is not None:
             # Tira o provedor da Caixa de Ferramentas
@@ -68,14 +93,13 @@ class DadosCnefePlugin:
 
     # Executado quando o usuário clica no botão ou no item de menu
     def run(self):
-        # Mostra uma mensagem de sucesso na barra de mensagens do QGIS por 5 segundos
-        self.iface.messageBar().pushMessage(
-            # Título da mensagem
-            "Dados CNEFE",
-            # Texto da mensagem
-            "Plugin funcionando",
-            # Nível Success com enum totalmente qualificado (vale em 3.28 e 4.x)
-            level=Qgis.MessageLevel.Success,
-            # Tempo em segundos até a mensagem sumir
-            duration=5,
-        )
+        # Cria a janela só no primeiro clique (uma janela por vez)
+        if self.janela is None:
+            # Janela principal do QGIS como pai
+            self.janela = JanelaCnefe(self.iface.mainWindow())
+        # Mostra a janela (não modal)
+        self.janela.show()
+        # Traz para a frente das outras janelas
+        self.janela.raise_()
+        # Dá o foco do teclado à janela
+        self.janela.activateWindow()

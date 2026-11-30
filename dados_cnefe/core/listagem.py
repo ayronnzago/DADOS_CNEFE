@@ -52,6 +52,12 @@ def _chave_sem_acento(nome):
     return "".join(c for c in decomposto if not unicodedata.combining(c)).upper()
 
 
+# Versão pública da chave sem acento, usada pela busca da janela do plugin
+def chave_sem_acento(nome):
+    # Apenas repassa para a função validada
+    return _chave_sem_acento(nome)
+
+
 # Baixa a listagem da pasta da UF e devolve os municípios disponíveis
 def listar_municipios(cod_uf, sigla, feedback=None):
     # Monta a URL da pasta de municípios da UF (termina com "/")

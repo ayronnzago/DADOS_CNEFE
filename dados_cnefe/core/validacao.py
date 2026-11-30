@@ -103,3 +103,9 @@ def formatar_duracao(segundos):
         return f"~{inteiros} s"
     # A partir de 1 minuto: mostra em minutos arredondados
     return f"~{round(segundos / 60)} min"
+
+
+# Devolve as camadas de um GeoPackage que não foram geradas pelo plugin (não começam com "cnefe_")
+def camadas_a_apagar(nomes):
+    # Mantém a ordem recebida
+    return [nome for nome in nomes if not nome.startswith("cnefe_")]
