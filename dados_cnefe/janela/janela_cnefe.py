@@ -73,6 +73,11 @@ from qgis.core import (
 from qgis.gui import QgsFileWidget
 # Interface do QGIS (barra de mensagens)
 from qgis.utils import iface
+# Classe de ícone do Qt, via qgis.PyQt (Qt5 e Qt6)
+from qgis.PyQt.QtGui import QIcon
+
+# Caminho do ícone próprio do plugin
+from .. import CAMINHO_ICONE
 
 # Lista das UFs, códigos dos filtros e URL do zip da UF
 from ..core.constantes import UFS, ESPECIES, NIVEIS_GEOCODIFICACAO, url_zip_uf
@@ -180,6 +185,8 @@ class JanelaCnefe(QDialog):
         super().__init__(parent)
         # Título da janela
         self.setWindowTitle("Dados CNEFE")
+        # Ícone da janela (o mesmo do botão do plugin)
+        self.setWindowIcon(QIcon(CAMINHO_ICONE))
         # Não modal: o QGIS continua usável com a janela aberta
         self.setModal(False)
         # Indica se há uma execução em andamento

@@ -1,8 +1,13 @@
 # -*- coding: utf-8 -*-
 # Provedor de Processing "Dados CNEFE": agrupa os algoritmos do plugin na Caixa de Ferramentas
 
-# Aplicação (ícones do tema) e classe base de provedor
-from qgis.core import QgsApplication, QgsProcessingProvider
+# Classe de ícone do Qt, via qgis.PyQt (Qt5 e Qt6)
+from qgis.PyQt.QtGui import QIcon
+# Classe base de provedor
+from qgis.core import QgsProcessingProvider
+
+# Caminho do ícone próprio do plugin
+from .. import CAMINHO_ICONE
 
 # Único algoritmo do provedor
 from .algoritmo_baixar import AlgoritmoBaixarEnderecos
@@ -22,8 +27,8 @@ class ProvedorCnefe(QgsProcessingProvider):
 
     # Ícone do provedor (o mesmo do botão do plugin)
     def icon(self):
-        # Ícone nativo do tema do QGIS
-        return QgsApplication.getThemeIcon("/mActionAddOgrLayer.svg")
+        # Ícone próprio do plugin, carregado pelo caminho do arquivo
+        return QIcon(CAMINHO_ICONE)
 
     # Chamado pelo QGIS para carregar os algoritmos
     def loadAlgorithms(self):

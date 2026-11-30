@@ -10,8 +10,13 @@ except ImportError:
     # No Qt6 o QAction foi movido para QtGui
     from qgis.PyQt.QtGui import QAction
 
-# Importa a aplicação do QGIS (ícones do tema e registro do Processing)
+# Classe de ícone do Qt, via qgis.PyQt (Qt5 e Qt6)
+from qgis.PyQt.QtGui import QIcon
+# Importa a aplicação do QGIS (registro do Processing e saída do QGIS)
 from qgis.core import QgsApplication
+
+# Caminho do ícone próprio do plugin
+from . import CAMINHO_ICONE
 
 # Provedor de Processing do plugin
 from .processamento.provedor import ProvedorCnefe
@@ -40,8 +45,8 @@ class DadosCnefePlugin:
         self.provedor = ProvedorCnefe()
         # Registra o provedor na Caixa de Ferramentas
         QgsApplication.processingRegistry().addProvider(self.provedor)
-        # Usa um ícone nativo do tema do QGIS (sem arquivo de ícone próprio por enquanto)
-        icone = QgsApplication.getThemeIcon("/mActionAddOgrLayer.svg")
+        # Ícone próprio do plugin, carregado pelo caminho do arquivo
+        icone = QIcon(CAMINHO_ICONE)
         # Cria a ação com ícone, texto e a janela principal como pai
         self.acao = QAction(icone, "Dados CNEFE", self.iface.mainWindow())
         # Liga o clique da ação ao método run

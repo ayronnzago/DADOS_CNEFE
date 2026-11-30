@@ -1,6 +1,12 @@
 # -*- coding: utf-8 -*-
 # Ponto de entrada do plugin "Dados CNEFE" carregado pelo QGIS
 
+# Caminhos de arquivo
+import os
+
+# Caminho do ícone próprio do plugin (carregado por arquivo; sem resources.qrc)
+CAMINHO_ICONE = os.path.join(os.path.dirname(__file__), "icon.png")
+
 
 # Função que o QGIS chama para criar a instância do plugin
 def classFactory(iface):
