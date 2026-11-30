@@ -89,6 +89,12 @@ def _tamanho_remoto(url, feedback):
         return None
 
 
+# Versão pública da consulta de tamanho (bytes ou None), usada pelo algoritmo de Processing
+def tamanho_remoto(url, feedback=None):
+    # Apenas repassa para a função validada
+    return _tamanho_remoto(url, feedback)
+
+
 # Baixa o zip da URL para o cache (ou reutiliza a cópia válida) e devolve o caminho local
 def baixar_zip(url, feedback=None):
     # Nome do arquivo local, decodificado da URL

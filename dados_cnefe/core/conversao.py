@@ -64,6 +64,12 @@ def _apagar_gpkg(caminho):
         _apagar(caminho + sufixo)
 
 
+# Versão pública da limpeza do GeoPackage, usada pelo algoritmo de Processing
+def apagar_gpkg(caminho):
+    # Apenas repassa para a função validada
+    _apagar_gpkg(caminho)
+
+
 # Formata um número inteiro com ponto como separador de milhar (ex.: 12.570)
 def _fmt(numero):
     # Formata com vírgula de milhar e troca por ponto (padrão brasileiro)
@@ -159,8 +165,10 @@ def _estimar_linhas(caminho_zip, nome_csv, tamanho):
 
 
 # Converte o CSV do zip em GeoPackage de pontos, com filtros opcionais
+# (acrescentar=True grava na camada nome_camada de um GPKG já existente, sem apagá-lo antes;
+# em erro ou cancelamento o GPKG inteiro é apagado, inclusive o que já havia nele)
 def converter_zip(caminho_zip, caminho_saida, niveis=None, especies=None,
-                  nome_camada="cnefe", feedback=None):
+                  nome_camada="cnefe", feedback=None, acrescentar=False):
     # Marca o início para medir a duração
     inicio = time.perf_counter()
     # A saída precisa ser GeoPackage (único formato da v1.0)
@@ -187,8 +195,14 @@ def converter_zip(caminho_zip, caminho_saida, niveis=None, especies=None,
     # Informa a estimativa
     _info(feedback, f"Lendo {nome_csv} (~{_fmt(estimado)} linhas estimadas)")
 
+    # Modo acrescentar: o GPKG de saída precisa existir
+    if acrescentar:
+        # Sem arquivo não há camada onde acrescentar
+        if not os.path.isfile(caminho_saida):
+            # Explica qual arquivo faltou
+            raise RuntimeError(f"GeoPackage para acrescentar não encontrado: {caminho_saida}")
     # Se a saída já existe, apaga antes de criar de novo
-    if os.path.exists(caminho_saida):
+    elif os.path.exists(caminho_saida):
         # Remove o GPKG e auxiliares
         _apagar_gpkg(caminho_saida)
         # Se continuar existindo, provavelmente está aberto em outro programa
@@ -251,20 +265,32 @@ def converter_zip(caminho_zip, caminho_saida, niveis=None, especies=None,
             # Explica qual coluna faltou
             raise RuntimeError(f"Coluna {CAMPO_ESPECIE} não encontrada em {nome_csv}.")
 
+        # Passo 4 (acrescentar): abre o GeoPackage existente para atualização
+        if acrescentar:
+            # Abre o GPKG em modo de escrita
+            destino = gdal.OpenEx(saida_gdal, gdal.OF_VECTOR | gdal.OF_UPDATE)
+            # Camada onde as feições serão acrescentadas
+            camada_destino = destino.GetLayerByName(nome_camada)
+            # Camada ausente no GPKG
+            if camada_destino is None:
+                # Explica qual camada faltou
+                raise RuntimeError(f"Camada {nome_camada} não encontrada em {caminho_saida}.")
         # Passo 4: cria o GeoPackage de destino
-        destino = ogr.GetDriverByName("GPKG").CreateDataSource(saida_gdal)
-        # Cria o SRC de saída
-        srs = osr.SpatialReference()
-        # Define SIRGAS 2000 geográfico (EPSG:4674)
-        srs.ImportFromEPSG(EPSG_SAIDA)
-        # Ordem de eixos longitude/latitude (a mesma do CSV), sem trocar X e Y
-        srs.SetAxisMappingStrategy(osr.OAMS_TRADITIONAL_GIS_ORDER)
-        # Cria a camada de pontos (o SRC é só atribuído; não há reprojeção)
-        camada_destino = destino.CreateLayer(nome_camada, srs, ogr.wkbPoint)
-        # Copia todas as definições de campo da origem (todas texto)
-        for i in range(defn_origem.GetFieldCount()):
-            # Cria o campo igual ao da origem
-            camada_destino.CreateField(defn_origem.GetFieldDefn(i))
+        else:
+            # Cria o arquivo GPKG
+            destino = ogr.GetDriverByName("GPKG").CreateDataSource(saida_gdal)
+            # Cria o SRC de saída
+            srs = osr.SpatialReference()
+            # Define SIRGAS 2000 geográfico (EPSG:4674)
+            srs.ImportFromEPSG(EPSG_SAIDA)
+            # Ordem de eixos longitude/latitude (a mesma do CSV), sem trocar X e Y
+            srs.SetAxisMappingStrategy(osr.OAMS_TRADITIONAL_GIS_ORDER)
+            # Cria a camada de pontos (o SRC é só atribuído; não há reprojeção)
+            camada_destino = destino.CreateLayer(nome_camada, srs, ogr.wkbPoint)
+            # Copia todas as definições de campo da origem (todas texto)
+            for i in range(defn_origem.GetFieldCount()):
+                # Cria o campo igual ao da origem
+                camada_destino.CreateField(defn_origem.GetFieldDefn(i))
         # Definição dos campos do destino (usada para criar as feições)
         defn_destino = camada_destino.GetLayerDefn()
 
@@ -401,8 +427,14 @@ def converter_zip(caminho_zip, caminho_saida, niveis=None, especies=None,
     )
     # Nenhuma feição gravada: avisa o usuário
     if gravados == 0:
-        # Aviso no log
-        _aviso(feedback, "Nenhuma feição atendeu aos filtros; a camada está vazia.")
+        # No modo acrescentar a camada pode ter feições de outros arquivos
+        if acrescentar:
+            # Aviso no log, só sobre este arquivo
+            _aviso(feedback, "Nenhuma feição deste arquivo atendeu aos filtros.")
+        # Camada criada nesta chamada
+        else:
+            # Aviso no log
+            _aviso(feedback, "Nenhuma feição atendeu aos filtros; a camada está vazia.")
     # Devolve o resumo
     return {
         # Caminho do GPKG gerado

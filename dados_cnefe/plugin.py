@@ -13,6 +13,9 @@ except ImportError:
 # Importa a classe de enums do QGIS e a aplicação (para ícones do tema)
 from qgis.core import Qgis, QgsApplication
 
+# Provedor de Processing do plugin
+from .processamento.provedor import ProvedorCnefe
+
 
 # Classe que o QGIS instancia através do classFactory
 class DadosCnefePlugin:
@@ -22,11 +25,17 @@ class DadosCnefePlugin:
         self.iface = iface
         # Referência à ação; só é criada no initGui
         self.acao = None
+        # Referência ao provedor de Processing; só é criado no initGui
+        self.provedor = None
         # Nome do submenu dentro do menu Complementos
         self.nome_menu = "&Dados CNEFE"
 
     # Chamado pelo QGIS ao ativar o plugin: monta a interface
     def initGui(self):
+        # Cria o provedor de Processing
+        self.provedor = ProvedorCnefe()
+        # Registra o provedor na Caixa de Ferramentas
+        QgsApplication.processingRegistry().addProvider(self.provedor)
         # Usa um ícone nativo do tema do QGIS (sem arquivo de ícone próprio por enquanto)
         icone = QgsApplication.getThemeIcon("/mActionAddOgrLayer.svg")
         # Cria a ação com ícone, texto e a janela principal como pai
@@ -40,6 +49,12 @@ class DadosCnefePlugin:
 
     # Chamado pelo QGIS ao desativar o plugin: desfaz o que o initGui fez
     def unload(self):
+        # Só remove o provedor se ele foi registrado
+        if self.provedor is not None:
+            # Tira o provedor da Caixa de Ferramentas
+            QgsApplication.processingRegistry().removeProvider(self.provedor)
+            # Apaga a referência
+            self.provedor = None
         # Só tenta remover se a ação foi criada
         if self.acao is not None:
             # Remove a ação do menu Complementos
