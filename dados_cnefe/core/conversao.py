@@ -13,6 +13,8 @@ from osgeo import gdal, ogr, osr
 
 # Códigos válidos dos filtros (chaves em texto)
 from .constantes import NIVEIS_GEOCODIFICACAO, ESPECIES
+# Erros do GDAL como exceções só nesta thread
+from .erros_gdal import erros_por_thread
 
 # SRC de saída: SIRGAS 2000 geográfico
 EPSG_SAIDA = 4674
@@ -164,6 +166,16 @@ def _estimar_linhas(caminho_zip, nome_csv, tamanho):
     return max(1, int(tamanho / media))
 
 
+# Grava no disco a transação aberta e interrompe se ela falhar
+def _gravar_lote(destino, erros):
+    # Diferente de 0 = o lote não foi gravado
+    if destino.CommitTransaction() != ogr.OGRERR_NONE:
+        # Interrompe com a causa, se o GDAL informou
+        erros.falhar("Não foi possível gravar o lote no GeoPackage.")
+    # Erro informado pelo GDAL mesmo com retorno 0
+    erros.conferir()
+
+
 # Converte o CSV do zip em GeoPackage de pontos, com filtros opcionais
 # (acrescentar=True grava na camada nome_camada de um GPKG já existente, sem apagá-lo antes;
 # em erro ou cancelamento o GPKG inteiro é apagado, inclusive o que já havia nele)
@@ -229,173 +241,167 @@ def converter_zip(caminho_zip, caminho_saida, niveis=None, especies=None,
     # Erro ocorrido dentro do bloco GDAL (tratado depois de fechar os datasets)
     falha = None
 
-    # Guarda o estado atual das exceções do GDAL (compartilhado com o QGIS)
-    excecoes_gdal = gdal.GetUseExceptions()
-    # Guarda o estado atual das exceções do OGR
-    excecoes_ogr = ogr.GetUseExceptions()
-    # Guarda o estado atual das exceções do OSR
-    excecoes_osr = osr.GetUseExceptions()
     # Variáveis dos objetos GDAL (precisam existir para o finally)
     origem = camada_origem = destino = camada_destino = srs = None
-    # Bloco protegido: tudo que usa GDAL fica aqui
-    try:
-        # Liga as exceções do GDAL (erros viram exceções Python)
-        gdal.UseExceptions()
-        # Liga as exceções do OGR
-        ogr.UseExceptions()
-        # Liga as exceções do OSR
-        osr.UseExceptions()
+    # Erros do GDAL interrompem a conversão, só nesta thread (os datasets são fechados aqui dentro)
+    with erros_por_thread() as erros:
+        # Bloco protegido: tudo que usa GDAL fica aqui
+        try:
+            # Passo 3: abre o CSV direto do zip, com as colunas de coordenada viradas geometria
+            origem = erros.exigir(
+                # Abertura só para leitura
+                gdal.OpenEx(caminho_vsizip, gdal.OF_VECTOR, open_options=OPCOES_CSV),
+                # Mensagem usada se o GDAL não informar a causa
+                f"Não foi possível abrir {nome_csv}.",
+            )
+            # Camada única do CSV
+            camada_origem = origem.GetLayer(0)
+            # Definição dos campos da origem
+            defn_origem = camada_origem.GetLayerDefn()
+            # Índice da coluna de nível (só necessário se houver filtro)
+            idx_nivel = defn_origem.GetFieldIndex(CAMPO_NIVEL)
+            # Índice da coluna de espécie (só necessário se houver filtro)
+            idx_especie = defn_origem.GetFieldIndex(CAMPO_ESPECIE)
+            # Filtro de nível pedido, mas coluna ausente
+            if filtro_niveis is not None and idx_nivel < 0:
+                # Explica qual coluna faltou
+                raise RuntimeError(f"Coluna {CAMPO_NIVEL} não encontrada em {nome_csv}.")
+            # Filtro de espécie pedido, mas coluna ausente
+            if filtro_especies is not None and idx_especie < 0:
+                # Explica qual coluna faltou
+                raise RuntimeError(f"Coluna {CAMPO_ESPECIE} não encontrada em {nome_csv}.")
 
-        # Passo 3: abre o CSV direto do zip, com as colunas de coordenada viradas geometria
-        origem = gdal.OpenEx(caminho_vsizip, gdal.OF_VECTOR, open_options=OPCOES_CSV)
-        # Camada única do CSV
-        camada_origem = origem.GetLayer(0)
-        # Definição dos campos da origem
-        defn_origem = camada_origem.GetLayerDefn()
-        # Índice da coluna de nível (só necessário se houver filtro)
-        idx_nivel = defn_origem.GetFieldIndex(CAMPO_NIVEL)
-        # Índice da coluna de espécie (só necessário se houver filtro)
-        idx_especie = defn_origem.GetFieldIndex(CAMPO_ESPECIE)
-        # Filtro de nível pedido, mas coluna ausente
-        if filtro_niveis is not None and idx_nivel < 0:
-            # Explica qual coluna faltou
-            raise RuntimeError(f"Coluna {CAMPO_NIVEL} não encontrada em {nome_csv}.")
-        # Filtro de espécie pedido, mas coluna ausente
-        if filtro_especies is not None and idx_especie < 0:
-            # Explica qual coluna faltou
-            raise RuntimeError(f"Coluna {CAMPO_ESPECIE} não encontrada em {nome_csv}.")
+            # Passo 4 (acrescentar): abre o GeoPackage existente para atualização
+            if acrescentar:
+                # Abre o GPKG em modo de escrita
+                destino = erros.exigir(
+                    # Abertura para atualização
+                    gdal.OpenEx(saida_gdal, gdal.OF_VECTOR | gdal.OF_UPDATE),
+                    # Mensagem usada se o GDAL não informar a causa
+                    f"Não foi possível abrir {caminho_saida}.",
+                )
+                # Camada onde as feições serão acrescentadas
+                camada_destino = destino.GetLayerByName(nome_camada)
+                # Camada ausente no GPKG
+                if camada_destino is None:
+                    # Explica qual camada faltou
+                    raise RuntimeError(f"Camada {nome_camada} não encontrada em {caminho_saida}.")
+            # Passo 4: cria o GeoPackage de destino
+            else:
+                # Cria o arquivo GPKG
+                destino = erros.exigir(
+                    # Criação pelo driver GPKG
+                    ogr.GetDriverByName("GPKG").CreateDataSource(saida_gdal),
+                    # Mensagem usada se o GDAL não informar a causa
+                    f"Não foi possível criar {caminho_saida}.",
+                )
+                # Cria o SRC de saída
+                srs = osr.SpatialReference()
+                # Define SIRGAS 2000 geográfico (EPSG:4674)
+                srs.ImportFromEPSG(EPSG_SAIDA)
+                # Ordem de eixos longitude/latitude (a mesma do CSV), sem trocar X e Y
+                srs.SetAxisMappingStrategy(osr.OAMS_TRADITIONAL_GIS_ORDER)
+                # Cria a camada de pontos (o SRC é só atribuído; não há reprojeção)
+                camada_destino = erros.exigir(
+                    # Criação da camada
+                    destino.CreateLayer(nome_camada, srs, ogr.wkbPoint),
+                    # Mensagem usada se o GDAL não informar a causa
+                    f"Não foi possível criar a camada {nome_camada}.",
+                )
+                # Copia todas as definições de campo da origem (todas texto)
+                for i in range(defn_origem.GetFieldCount()):
+                    # Cria o campo igual ao da origem
+                    camada_destino.CreateField(defn_origem.GetFieldDefn(i))
+            # Definição dos campos do destino (usada para criar as feições)
+            defn_destino = camada_destino.GetLayerDefn()
 
-        # Passo 4 (acrescentar): abre o GeoPackage existente para atualização
-        if acrescentar:
-            # Abre o GPKG em modo de escrita
-            destino = gdal.OpenEx(saida_gdal, gdal.OF_VECTOR | gdal.OF_UPDATE)
-            # Camada onde as feições serão acrescentadas
-            camada_destino = destino.GetLayerByName(nome_camada)
-            # Camada ausente no GPKG
-            if camada_destino is None:
-                # Explica qual camada faltou
-                raise RuntimeError(f"Camada {nome_camada} não encontrada em {caminho_saida}.")
-        # Passo 4: cria o GeoPackage de destino
-        else:
-            # Cria o arquivo GPKG
-            destino = ogr.GetDriverByName("GPKG").CreateDataSource(saida_gdal)
-            # Cria o SRC de saída
-            srs = osr.SpatialReference()
-            # Define SIRGAS 2000 geográfico (EPSG:4674)
-            srs.ImportFromEPSG(EPSG_SAIDA)
-            # Ordem de eixos longitude/latitude (a mesma do CSV), sem trocar X e Y
-            srs.SetAxisMappingStrategy(osr.OAMS_TRADITIONAL_GIS_ORDER)
-            # Cria a camada de pontos (o SRC é só atribuído; não há reprojeção)
-            camada_destino = destino.CreateLayer(nome_camada, srs, ogr.wkbPoint)
-            # Copia todas as definições de campo da origem (todas texto)
-            for i in range(defn_origem.GetFieldCount()):
-                # Cria o campo igual ao da origem
-                camada_destino.CreateField(defn_origem.GetFieldDefn(i))
-        # Definição dos campos do destino (usada para criar as feições)
-        defn_destino = camada_destino.GetLayerDefn()
-
-        # Último passo de 10 % informado no log
-        ultimo_passo = -1
-        # Passo 6: abre a primeira transação
-        destino.StartTransaction()
-        # Passo 5: laço feição a feição
-        for feicao in camada_origem:
-            # Conta a linha lida
-            lidos += 1
-            # Fim de lote: grava a transação, atualiza progresso e checa cancelamento
-            if lidos % TAMANHO_LOTE == 0:
-                # Grava o lote no disco
-                destino.CommitTransaction()
-                # Passo 7: progresso estimado, limitado a 99 % até o fim real
-                porcentagem = min(99.0, lidos * 100.0 / estimado)
-                # Se há feedback, atualiza a barra
-                if feedback is not None:
-                    # Barra de progresso
-                    feedback.setProgress(porcentagem)
-                # Passo de 10 % atual
-                passo = int(porcentagem // 10)
-                # Só escreve no log quando muda de passo
-                if passo != ultimo_passo:
-                    # Guarda o passo atual
-                    ultimo_passo = passo
-                    # Escreve linhas lidas e gravadas
-                    _info(feedback, f"{_fmt(lidos)} linhas lidas, {_fmt(gravados)} gravadas")
-                # Passo 8: cancelamento verificado a cada lote
-                if _cancelado(feedback):
-                    # Marca o cancelamento
-                    cancelou = True
-                    # Sai do laço
-                    break
-                # Abre a próxima transação
-                destino.StartTransaction()
-            # Filtro de nível: compara o texto da coluna com o conjunto pedido
-            if filtro_niveis is not None and feicao.GetFieldAsString(idx_nivel) not in filtro_niveis:
-                # Não atende ao filtro: pula
-                continue
-            # Filtro de espécie: compara o texto da coluna com o conjunto pedido
-            if filtro_especies is not None and feicao.GetFieldAsString(idx_especie) not in filtro_especies:
-                # Não atende ao filtro: pula
-                continue
-            # Geometria montada a partir de LONGITUDE/LATITUDE
-            geometria = feicao.GetGeometryRef()
-            # Coordenada vazia: não grava, só conta
-            if geometria is None or geometria.IsEmpty():
-                # Conta a feição sem geometria
-                sem_geometria += 1
-                # Pula para a próxima
-                continue
-            # Cria a feição de destino
-            nova = ogr.Feature(defn_destino)
-            # Copia atributos (por nome) e geometria da origem
-            nova.SetFrom(feicao)
-            # Grava a feição no GPKG
-            camada_destino.CreateFeature(nova)
-            # Conta a feição gravada
-            gravados += 1
-        # Se não cancelou, grava a última transação aberta
-        if not cancelou:
-            # Grava o lote final
-            destino.CommitTransaction()
-    # Qualquer erro do GDAL/OGR ou de validação de colunas
-    except Exception as erro:
-        # Guarda para tratar depois de fechar os datasets
-        falha = erro
-    # Sempre executado: fecha datasets e restaura o estado das exceções
-    finally:
-        # Libera a camada de destino antes do dataset
-        camada_destino = None
-        # Fecha o GPKG (grava o que estiver pendente)
-        destino = None
-        # Libera a camada de origem antes do dataset
-        camada_origem = None
-        # Fecha o CSV
-        origem = None
-        # Libera o SRC
-        srs = None
-        # Restaura as exceções do GDAL ao estado anterior
-        if excecoes_gdal:
-            # Estava ligado: mantém ligado
-            gdal.UseExceptions()
-        # Estava desligado
-        else:
-            # Desliga de novo
-            gdal.DontUseExceptions()
-        # Restaura as exceções do OGR ao estado anterior
-        if excecoes_ogr:
-            # Estava ligado: mantém ligado
-            ogr.UseExceptions()
-        # Estava desligado
-        else:
-            # Desliga de novo
-            ogr.DontUseExceptions()
-        # Restaura as exceções do OSR ao estado anterior
-        if excecoes_osr:
-            # Estava ligado: mantém ligado
-            osr.UseExceptions()
-        # Estava desligado
-        else:
-            # Desliga de novo
-            osr.DontUseExceptions()
+            # Erro na criação do SRC, dos campos ou na abertura: para antes de gravar
+            erros.conferir()
+            # Último passo de 10 % informado no log
+            ultimo_passo = -1
+            # Passo 6: abre a primeira transação
+            destino.StartTransaction()
+            # Passo 5: laço feição a feição
+            for feicao in camada_origem:
+                # Conta a linha lida
+                lidos += 1
+                # Fim de lote: grava a transação, atualiza progresso e checa cancelamento
+                if lidos % TAMANHO_LOTE == 0:
+                    # Erro de leitura ou de gravação durante o lote
+                    erros.conferir()
+                    # Grava o lote no disco
+                    _gravar_lote(destino, erros)
+                    # Passo 7: progresso estimado, limitado a 99 % até o fim real
+                    porcentagem = min(99.0, lidos * 100.0 / estimado)
+                    # Se há feedback, atualiza a barra
+                    if feedback is not None:
+                        # Barra de progresso
+                        feedback.setProgress(porcentagem)
+                    # Passo de 10 % atual
+                    passo = int(porcentagem // 10)
+                    # Só escreve no log quando muda de passo
+                    if passo != ultimo_passo:
+                        # Guarda o passo atual
+                        ultimo_passo = passo
+                        # Escreve linhas lidas e gravadas
+                        _info(feedback, f"{_fmt(lidos)} linhas lidas, {_fmt(gravados)} gravadas")
+                    # Passo 8: cancelamento verificado a cada lote
+                    if _cancelado(feedback):
+                        # Marca o cancelamento
+                        cancelou = True
+                        # Sai do laço
+                        break
+                    # Abre a próxima transação
+                    destino.StartTransaction()
+                # Filtro de nível: compara o texto da coluna com o conjunto pedido
+                if filtro_niveis is not None and feicao.GetFieldAsString(idx_nivel) not in filtro_niveis:
+                    # Não atende ao filtro: pula
+                    continue
+                # Filtro de espécie: compara o texto da coluna com o conjunto pedido
+                if filtro_especies is not None and feicao.GetFieldAsString(idx_especie) not in filtro_especies:
+                    # Não atende ao filtro: pula
+                    continue
+                # Geometria montada a partir de LONGITUDE/LATITUDE
+                geometria = feicao.GetGeometryRef()
+                # Coordenada vazia: não grava, só conta
+                if geometria is None or geometria.IsEmpty():
+                    # Conta a feição sem geometria
+                    sem_geometria += 1
+                    # Pula para a próxima
+                    continue
+                # Cria a feição de destino
+                nova = ogr.Feature(defn_destino)
+                # Copia atributos (por nome) e geometria da origem
+                nova.SetFrom(feicao)
+                # Grava a feição no GPKG (diferente de 0 = recusada)
+                if camada_destino.CreateFeature(nova) != ogr.OGRERR_NONE:
+                    # Interrompe com a causa, se o GDAL informou
+                    erros.falhar(f"O GeoPackage recusou a feição da linha {lidos}.")
+                # Conta a feição gravada
+                gravados += 1
+            # A leitura pode ter parado no meio por um erro (ex.: zip corrompido)
+            erros.conferir()
+            # Se não cancelou, grava a última transação aberta
+            if not cancelou:
+                # Grava o lote final
+                _gravar_lote(destino, erros)
+        # Qualquer erro do GDAL/OGR ou de validação de colunas
+        except Exception as erro:
+            # Guarda para tratar depois de fechar os datasets. Sem o traceback, que manteria o GPKG
+            # aberto (e impossível de apagar) quando a falha ocorre dentro de um método do dataset
+            falha = erro.with_traceback(None)
+        # Sempre executado: fecha os datasets
+        finally:
+            # Libera a camada de destino antes do dataset
+            camada_destino = None
+            # Fecha o GPKG (grava o que estiver pendente)
+            destino = None
+            # Libera a camada de origem antes do dataset
+            camada_origem = None
+            # Fecha o CSV
+            origem = None
+            # Libera o SRC
+            srs = None
 
     # Cancelado pelo usuário: apaga o GPKG parcial
     if cancelou:
