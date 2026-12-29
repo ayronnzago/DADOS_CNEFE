@@ -1,6 +1,11 @@
 # -*- coding: utf-8 -*-
 # Validação das entradas do algoritmo e estimativa de tempo (sem dependência do QGIS)
 
+# Troca de trechos do nome do município
+import re
+# Remoção de acentos
+import unicodedata
+
 # Lista das UFs, para obter a sigla a partir do código
 from .constantes import UFS
 
@@ -109,3 +114,28 @@ def formatar_duracao(segundos):
 def camadas_a_apagar(nomes):
     # Mantém a ordem recebida
     return [nome for nome in nomes if not nome.startswith("cnefe_")]
+
+
+# Monta um aviso por código sem descrição, a partir de {(coluna, código): quantidade de linhas}
+def avisos_sem_legenda(contagem):
+    # Em ordem de coluna e de código
+    return [
+        # Mensagem com o código, a coluna e as linhas afetadas
+        f"Código {codigo} de {coluna} sem descrição conhecida: legenda vazia em {linhas} linha(s)."
+        # Percorre a contagem
+        for (coluna, codigo), linhas in sorted(contagem.items())
+    ]
+
+
+# Normaliza o nome do município para o nome da camada (ex.: "PAU D-ARCO" -> "pau_darco")
+def nome_para_camada(nome):
+    # O IBGE grava o apóstrofo como hífen nos nomes dos arquivos ("D-OESTE", "D-AGUA")
+    nome = re.sub(r"\b([Dd])-", r"\1", nome)
+    # Remove apóstrofos retos, tipográficos e acentos usados como apóstrofo
+    nome = re.sub("['’‘`´]", "", nome)
+    # Separa letras de acentos e cedilha (forma NFKD)
+    nome = unicodedata.normalize("NFKD", nome)
+    # Remove os acentos e passa para minúsculas
+    nome = "".join(c for c in nome if not unicodedata.combining(c)).lower()
+    # Cada sequência de outros caracteres (espaço, hífen...) vira um único "_", sem sobrar nas pontas
+    return re.sub("[^a-z0-9]+", "_", nome).strip("_")

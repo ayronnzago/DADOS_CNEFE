@@ -3,6 +3,8 @@
 
 # Verificação de arquivo existente
 import os
+# Contagem de linhas por código sem descrição
+from collections import Counter
 
 # Classes de Processing do QGIS
 from qgis.core import (
@@ -28,8 +30,17 @@ from ..core.listagem import listar_municipios
 from ..core.download import baixar_zip, tamanho_remoto, BYTES_POR_MB
 # Conversão do zip em GeoPackage e limpeza da saída
 from ..core.conversao import converter_zip, apagar_gpkg
-# Validações e estimativa de tempo (funções puras)
-from ..core.validacao import ler_municipios, codigos_filtro, estimar_segundos, formatar_duracao
+# Validações, estimativa de tempo e avisos de legenda (funções puras)
+from ..core.validacao import (
+    # Entradas do algoritmo
+    ler_municipios, codigos_filtro,
+    # Estimativa de tempo
+    estimar_segundos, formatar_duracao,
+    # Códigos sem descrição
+    avisos_sem_legenda,
+    # Nome do município no nome da camada
+    nome_para_camada,
+)
 
 # Opção de abrangência: um município
 MUNICIPIO = "Município"
@@ -284,10 +295,10 @@ class AlgoritmoBaixarEnderecos(QgsProcessingAlgorithm):
             )
         # URL e descrição de cada município, na ordem digitada
         alvos = [(por_codigo[c]["url"], f"município {c} – {por_codigo[c]['nome']}") for c in codigos]
-        # Um município: cnefe_<código>
+        # Um município: cnefe_<SIGLA>_<nome do município>
         if len(codigos) == 1:
-            # Nome da camada (ex.: cnefe_5300108)
-            return alvos, f"cnefe_{codigos[0]}"
+            # Nome da camada (ex.: cnefe_GO_abadia_de_goias)
+            return alvos, f"cnefe_{sigla}_{nome_para_camada(por_codigo[codigos[0]]['nome'])}"
         # Vários municípios: cnefe_<SIGLA>_<n>mun (ex.: cnefe_GO_3mun)
         return alvos, f"cnefe_{sigla}_{len(codigos)}mun"
 
@@ -296,7 +307,7 @@ class AlgoritmoBaixarEnderecos(QgsProcessingAlgorithm):
         # Barra única com 2 etapas por arquivo: download e conversão
         multi = QgsProcessingMultiStepFeedback(2 * len(alvos), feedback)
         # Totais somados de todos os arquivos
-        totais = {"lidos": 0, "gravados": 0, "sem_geometria": 0}
+        totais = {"lidos": 0, "gravados": 0, "sem_geometria": 0, "sem_legenda": Counter()}
         # Marca se esta execução já começou a gravar a saída
         criou_saida = False
         # Bloco protegido: qualquer erro apaga a saída (tudo ou nada)
@@ -344,6 +355,10 @@ class AlgoritmoBaixarEnderecos(QgsProcessingAlgorithm):
                 apagar_gpkg(saida)
             # Sinaliza o cancelamento
             return None
+        # Códigos sem descrição: um aviso por código, somando todos os arquivos
+        for aviso in avisos_sem_legenda(totais["sem_legenda"]):
+            # Aviso no log
+            feedback.pushWarning(aviso)
         # Totais de todos os arquivos
         return totais
 

@@ -12,7 +12,7 @@ description=Downloads address data from Brazil's CNEFE 2022 (IBGE) directly into
 # Texto descritivo mais longo exibido nos detalhes do plugin
 about=Unofficial plugin. Downloads the address microdata of the National Address Register for Statistical Purposes (CNEFE) from Brazil's 2022 Census, public data published by IBGE, and creates a point layer in GeoPackage (SIRGAS 2000, EPSG:4674). You can download a whole state (UF) or pick one or more municipalities of the same state by name, merged into a single layer, with filters by address type and geocoding level. Downloaded files are cached. Also available as a Processing algorithm (Model Designer, batch and scripts). The user interface is in Portuguese. 
 # Versão atual do plugin
-version=0.1.1
+version=0.2.0
 # Nome do autor
 author=Ayronn Medina
 # E-mail de contato do autor
@@ -28,7 +28,7 @@ tags=cnefe,ibge,census,address,brazil,geocoding,censo,endereços,brasil
 # Indica que o plugin registra um provedor de Processing
 hasProcessingProvider=yes
 # Histórico de mudanças por versão
-changelog=0.1.1 - Corrige o texto de descrição e as tags. 0.1.0 - Primeira versão: download por UF ou município(s), filtros de espécie e nível de geocodificação, saída GeoPackage, algoritmo de Processing.
+changelog=0.2.0 - Novas colunas DSC_ESPECIE e DSC_TIPO_ESPECI, com a descrição dos códigos. Com um só município, a camada passa a se chamar cnefe_UF_nome (ex.: cnefe_DF_brasilia), e não mais cnefe_código. Exceções do GDAL limitadas à conversão, sem afetar o resto do QGIS. Arquivo de saída parcial também é apagado quando a gravação falha. 0.1.1 - Corrige o texto de descrição e as tags. 0.1.0 - Primeira versão: download por UF ou município(s), filtros de espécie e nível de geocodificação, saída GeoPackage, algoritmo de Processing.
 # Marca o plugin como experimental
 experimental=True
 # Ícone exibido no Gerenciador de Complementos

@@ -82,7 +82,8 @@ Antes de executar, a janela também protege o arquivo de saída:
   quais serão **apagadas** e só continua com a sua confirmação.
 
 O nome da camada gerada é:
-- `cnefe_<código>` para um município (ex.: `cnefe_5300108`);
+- `cnefe_<UF>_<nome do município>` para um município (ex.: `cnefe_DF_brasilia`,
+  `cnefe_GO_abadia_de_goias`), com o nome em minúsculas, sem acentos e com `_` no lugar dos espaços;
 - `cnefe_<UF>_<n>mun` para vários municípios (ex.: `cnefe_GO_3mun`);
 - `cnefe_<código da UF>_<UF>` para a UF inteira (ex.: `cnefe_53_DF`).
 
@@ -207,16 +208,40 @@ Os zips de UFs grandes ocupam bastante espaço (SP passa de 1 GB).
 Nos níveis 4 a 6, o ponto representa a face de quadra, a localidade ou o setor censitário, e não o
 endereço exato. Muitos endereços podem cair no mesmo ponto.
 
+### Tipo da edificação (coluna `COD_TIPO_ESPECI`)
+
+| Código | Tipo |
+|---|---|
+| 101 | Casa |
+| 102 | Casa de vila ou em condomínio |
+| 103 | Apartamento |
+| 104 | Outros |
+
+Esta coluna descreve a edificação dos domicílios. Nas outras espécies de endereço, ela costuma vir vazia.
+
 ### Atributos da camada
 
-A camada mantém as colunas do arquivo do IBGE, com estas particularidades:
+A camada mantém as colunas do arquivo do IBGE e acrescenta duas colunas com a descrição dos códigos,
+cada uma logo depois do seu código:
+
+| Coluna do IBGE | Coluna acrescentada | Exemplo |
+|---|---|---|
+| `COD_ESPECIE` | `DSC_ESPECIE` | `1` → Domicílio particular |
+| `COD_TIPO_ESPECI` | `DSC_TIPO_ESPECI` | `103` → Apartamento |
+
+As colunas originais, com os códigos em número, não mudam. Se o código estiver vazio, a descrição também
+fica vazia. Se o código não estiver nas tabelas acima, a descrição fica vazia e o log mostra um aviso.
+
+Outras particularidades:
 - **Todas as colunas são texto**, para preservar zeros à esquerda e letras (ex.: CEP e código do
   setor censitário).
 - **`LATITUDE` e `LONGITUDE` viram a geometria do ponto** e não ficam como atributos.
 - Endereços sem coordenada não entram na camada. O log informa quantos foram.
 
-A descrição completa de cada coluna está no dicionário de dados publicado pelo IBGE
-(`Dicionario_CNEFE_Censo_2022.xls`, na mesma pasta dos arquivos CSV do CNEFE).
+Algumas descrições desta página são resumidas, como as dos níveis de geocodificação. As definições
+completas estão no dicionário oficial do IBGE:
+[`Dicionario_CNEFE_Censo_2022.xls`](https://ftp.ibge.gov.br/Cadastro_Nacional_de_Enderecos_para_Fins_Estatisticos/Censo_Demografico_2022/Arquivos_CNEFE/CSV/Dicionario_CNEFE_Censo_2022.xls),
+na pasta dos CSVs.
 
 ## Licença
 

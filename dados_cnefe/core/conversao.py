@@ -7,12 +7,14 @@ import os
 import time
 # Leitura do zip sem extrair (nome do CSV, tamanho e primeiras linhas)
 import zipfile
+# Contagem de linhas por código sem descrição
+from collections import Counter
 
 # Bibliotecas do GDAL/OGR que acompanham o QGIS
 from osgeo import gdal, ogr, osr
 
-# Códigos válidos dos filtros (chaves em texto)
-from .constantes import NIVEIS_GEOCODIFICACAO, ESPECIES
+# Códigos válidos dos filtros (chaves em texto) e colunas de legenda
+from .constantes import NIVEIS_GEOCODIFICACAO, ESPECIES, LEGENDAS
 # Erros do GDAL como exceções só nesta thread
 from .erros_gdal import erros_por_thread
 
@@ -166,6 +168,31 @@ def _estimar_linhas(caminho_zip, nome_csv, tamanho):
     return max(1, int(tamanho / media))
 
 
+# Localiza as colunas de legenda: lista de (índice do código no CSV, índice da legenda no GPKG,
+# coluna do código, descrições por código)
+def _localizar_legendas(defn_origem, defn_destino):
+    # Lista final
+    legendas = []
+    # Percorre a tabela única das legendas
+    for coluna, (coluna_legenda, descricoes) in LEGENDAS.items():
+        # Posição do código no CSV
+        idx_codigo = defn_origem.GetFieldIndex(coluna)
+        # CSV sem esta coluna de código: não há o que explicar
+        if idx_codigo < 0:
+            # Vai para a próxima
+            continue
+        # Posição da legenda no GPKG
+        idx_legenda = defn_destino.GetFieldIndex(coluna_legenda)
+        # Camada existente criada sem a legenda (modo acrescentar)
+        if idx_legenda < 0:
+            # Explica qual coluna faltou
+            raise RuntimeError(f"Coluna {coluna_legenda} não encontrada na camada de saída.")
+        # Guarda as posições e as descrições
+        legendas.append((idx_codigo, idx_legenda, coluna, descricoes))
+    # Devolve a lista
+    return legendas
+
+
 # Grava no disco a transação aberta e interrompe se ela falhar
 def _gravar_lote(destino, erros):
     # Diferente de 0 = o lote não foi gravado
@@ -236,6 +263,8 @@ def converter_zip(caminho_zip, caminho_saida, niveis=None, especies=None,
     gravados = 0
     # Feições que passaram nos filtros mas não têm coordenada
     sem_geometria = 0
+    # Linhas gravadas com código sem descrição, por (coluna, código)
+    sem_legenda = Counter()
     # Marca se o usuário cancelou no meio do laço
     cancelou = False
     # Erro ocorrido dentro do bloco GDAL (tratado depois de fechar os datasets)
@@ -308,13 +337,21 @@ def converter_zip(caminho_zip, caminho_saida, niveis=None, especies=None,
                     # Mensagem usada se o GDAL não informar a causa
                     f"Não foi possível criar a camada {nome_camada}.",
                 )
-                # Copia todas as definições de campo da origem (todas texto)
+                # Copia todas as definições de campo da origem (todas texto), sem alterar nenhuma
                 for i in range(defn_origem.GetFieldCount()):
                     # Cria o campo igual ao da origem
                     camada_destino.CreateField(defn_origem.GetFieldDefn(i))
+                    # Nome do campo copiado
+                    coluna = defn_origem.GetFieldDefn(i).GetName()
+                    # Coluna de código com legenda
+                    if coluna in LEGENDAS:
+                        # Cria a legenda logo depois do código, também como texto
+                        camada_destino.CreateField(ogr.FieldDefn(LEGENDAS[coluna][0], ogr.OFTString))
             # Definição dos campos do destino (usada para criar as feições)
             defn_destino = camada_destino.GetLayerDefn()
 
+            # Posições das colunas de código e de legenda
+            legendas = _localizar_legendas(defn_origem, defn_destino)
             # Erro na criação do SRC, dos campos ou na abertura: para antes de gravar
             erros.conferir()
             # Último passo de 10 % informado no log
@@ -373,6 +410,18 @@ def converter_zip(caminho_zip, caminho_saida, niveis=None, especies=None,
                 nova = ogr.Feature(defn_destino)
                 # Copia atributos (por nome) e geometria da origem
                 nova.SetFrom(feicao)
+                # Preenche as legendas
+                for idx_codigo, idx_legenda, coluna, descricoes in legendas:
+                    # Código desta linha
+                    codigo = feicao.GetFieldAsString(idx_codigo)
+                    # Descrição do código (None = fora da tabela)
+                    descricao = descricoes.get(codigo)
+                    # Código preenchido, mas desconhecido
+                    if descricao is None and codigo:
+                        # Conta a linha (se a gravação falhar, a contagem é descartada com o resto)
+                        sem_legenda[(coluna, codigo)] += 1
+                    # Grava a descrição, ou texto vazio como o IBGE faz com o código vazio
+                    nova.SetField(idx_legenda, descricao or "")
                 # Grava a feição no GPKG (diferente de 0 = recusada)
                 if camada_destino.CreateFeature(nova) != ogr.OGRERR_NONE:
                     # Interrompe com a causa, se o GDAL informou
@@ -453,6 +502,8 @@ def converter_zip(caminho_zip, caminho_saida, niveis=None, especies=None,
         "gravados": gravados,
         # Feições sem coordenada (não gravadas)
         "sem_geometria": sem_geometria,
+        # Linhas com código sem descrição, por (coluna, código); quem chama avisa o usuário
+        "sem_legenda": sem_legenda,
         # Duração em segundos
         "segundos": segundos,
     }

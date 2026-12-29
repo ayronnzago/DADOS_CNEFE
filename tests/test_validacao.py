@@ -12,9 +12,13 @@ from dados_cnefe.core.validacao import (
     codigos_filtro, estimar_segundos, formatar_duracao,
     # Camadas de um GeoPackage que seriam apagadas
     camadas_a_apagar,
+    # Avisos de códigos sem descrição
+    avisos_sem_legenda,
+    # Nome do município no nome da camada
+    nome_para_camada,
 )
-# Dicionários reais dos filtros
-from dados_cnefe.core.constantes import ESPECIES, NIVEIS_GEOCODIFICACAO
+# Dicionários reais dos filtros e das legendas
+from dados_cnefe.core.constantes import ESPECIES, LEGENDAS, NIVEIS_GEOCODIFICACAO
 
 
 # Código válido da UF certa é aceito e devolvido igual
@@ -191,3 +195,65 @@ def test_formatar_duracao(segundos, texto):
 def test_camadas_a_apagar(nomes, esperado):
     # Compara a lista devolvida
     assert camadas_a_apagar(nomes) == esperado
+
+
+# Tabela única das legendas: colunas, códigos (iguais aos do IBGE) e textos
+def test_legendas():
+    # Compara a tabela inteira
+    assert LEGENDAS == {
+        # Espécie de endereço
+        "COD_ESPECIE": ("DSC_ESPECIE", {
+            "1": "Domicílio particular", "2": "Domicílio coletivo",
+            "3": "Estabelecimento agropecuário", "4": "Estabelecimento de ensino",
+            "5": "Estabelecimento de saúde", "6": "Estabelecimento de outras finalidades",
+            "7": "Edificação em construção ou reforma", "8": "Estabelecimento religioso"}),
+        # Tipo da edificação dos domicílios
+        "COD_TIPO_ESPECI": ("DSC_TIPO_ESPECI", {
+            "101": "Casa", "102": "Casa de vila ou em condomínio",
+            "103": "Apartamento", "104": "Outros"}),
+    }
+
+
+# Uma mensagem por código desconhecido, em ordem de coluna e código
+def test_avisos_sem_legenda():
+    # Nada desconhecido: nenhum aviso
+    assert avisos_sem_legenda({}) == []
+    # Dois códigos desconhecidos
+    assert avisos_sem_legenda({("COD_TIPO_ESPECI", "105"): 12, ("COD_ESPECIE", "9"): 1}) == [
+        "Código 9 de COD_ESPECIE sem descrição conhecida: legenda vazia em 1 linha(s).",
+        "Código 105 de COD_TIPO_ESPECI sem descrição conhecida: legenda vazia em 12 linha(s).",
+    ]
+
+
+# Nome do município normalizado para o nome da camada
+@pytest.mark.parametrize("nome, esperado", [
+    # Simples
+    ("BRASILIA", "brasilia"),
+    # Espaços
+    ("Abadia de Goiás", "abadia_de_goias"),
+    # Acentos
+    ("ABADIÂNIA", "abadiania"),
+    # Cedilha e til
+    ("Conceição do Araguaia", "conceicao_do_araguaia"),
+    # Hífen comum
+    ("GUAJARA-MIRIM", "guajara_mirim"),
+    # Apóstrofo reto
+    ("Pau d'Arco", "pau_darco"),
+    # Apóstrofo tipográfico
+    ("Pau d’Arco", "pau_darco"),
+    # Como o IBGE grava o apóstrofo nos nomes dos arquivos
+    ("PAU D-ARCO", "pau_darco"),
+    # Apóstrofo depois de hífen
+    ("OLHO-D-AGUA DO BORGES", "olho_dagua_do_borges"),
+    # "d" no fim de uma palavra não é apóstrofo
+    ("DAVID-CANABARRO", "david_canabarro"),
+    # Vários hífens
+    ("NAO-ME-TOQUE", "nao_me_toque"),
+    # Separadores repetidos e nas pontas
+    ("  São  João - (Novo). ", "sao_joao_novo"),
+    # Números
+    ("Vila 2", "vila_2"),
+])
+def test_nome_para_camada(nome, esperado):
+    # Compara o nome normalizado
+    assert nome_para_camada(nome) == esperado

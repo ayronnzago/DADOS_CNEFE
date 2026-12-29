@@ -98,6 +98,26 @@ ESPECIES = {
     "8": "Estabelecimento religioso",
 }
 
+# Códigos do campo COD_TIPO_ESPECI (tipo da edificação dos domicílios), chave como texto
+TIPOS_ESPECIE = {
+    # Casa
+    "101": "Casa",
+    # Casa de vila ou em condomínio
+    "102": "Casa de vila ou em condomínio",
+    # Apartamento
+    "103": "Apartamento",
+    # Outros
+    "104": "Outros",
+}
+
+# Colunas de legenda da saída: coluna do código -> (coluna da legenda, descrições por código)
+LEGENDAS = {
+    # Espécie de endereço (as mesmas descrições do filtro)
+    "COD_ESPECIE": ("DSC_ESPECIE", ESPECIES),
+    # Tipo da edificação (nome como vem no CSV; o dicionário do IBGE escreve COD_TIPO_ESPECIE)
+    "COD_TIPO_ESPECI": ("DSC_TIPO_ESPECI", TIPOS_ESPECIE),
+}
+
 
 # Monta a URL do zip da UF inteira (ex.: .../UF/53_DF.zip)
 def url_zip_uf(cod_uf, sigla):
